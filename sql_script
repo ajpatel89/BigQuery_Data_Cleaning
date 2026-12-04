@@ -1,0 +1,227 @@
+
+-- 6 'C' Framework: Completeness / Consistency / Correctness / Conformity / Cohrerance / Contextual
+
+-- Completeness - are all the necessary values there in the dataset
+
+SELECT
+  COUNT  (*)                      AS total_subs,
+  COUNTIF(customer_email IS NULL) AS missing_email,
+  COUNTIF(start_date     IS NULL) AS missing_start_date,
+  COUNTIF(end_date       IS NULL) AS missing_end_date,
+  COUNTIF(payment_method IS NULL) AS missing_payment_method,
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`;
+
+
+SELECT
+  payment_method,
+  CASE WHEN payment_method IS NULL or payment_method IN ('NULL', 'N/A') THEN 'unknown'
+       ELSE payment_method
+  END AS payment_method_cleaned
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`;
+
+
+-- Consistency - is the same value always written the same way
+
+SELECT
+  start_date,
+  COUNT(*) AS total_subs,
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`
+GROUP BY
+  1
+ORDER BY 
+  2 DESC;
+
+
+SELECT
+  INITCAP(TRIM(plan)) AS plan, 
+  REPLACE(LOWER(TRIM(status)), 'canceled', 'cancelled') AS status,
+  CASE WHEN UPPER(TRIM(country)) IN ('UK', 'U.K.', 'UNITED KINGDOM') THEN 'United Kingdom'
+       WHEN UPPER(TRIM(country)) IN ('IE', 'IRELAND')                THEN 'Ireland'
+       WHEN UPPER(TRIM(country)) IN ('DE', 'GERMANY')                THEN 'Germany'
+       WHEN UPPER(TRIM(country)) IN ('IT', 'ITALY')                  THEN 'Italy'
+       ELSE INITCAP(TRIM(country))
+  END AS country,
+  COALESCE(
+    SAFE.PARSE_DATE('%Y-%m-%d', start_date),
+    SAFE.PARSE_DATE('%Y-%m-%d', start_date)
+    ) AS start_date
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`;
+
+
+-- Correctness - are the given values possible
+
+SELECT
+  monthly_price,
+  CASE WHEN monthly_price <0   THEN ABS(monthly_price)
+       WHEN monthly_price >100 THEN monthly_price / 100
+       ELSE monthly_price
+  END AS monthly_price_cleaned
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`
+WHERE 
+  monthly_price < 0 OR monthly_price > 100;
+
+
+-- Conformity - does the data follow the business rule: 1 row per transaction
+
+SELECT
+  subscription_id,
+  COUNT(*) AS total_rows
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`
+GROUP BY
+  1
+HAVING
+  COUNT(*) > 1    -- subscription id's occuring more than once
+ORDER BY 
+  2 DESC;
+
+
+WITH ranked AS(
+  SELECT
+    *,
+    ROW_NUMBER() OVER(PARTITION BY subscription_id ORDER BY updated_at) AS row_num
+  FROM
+    `sql-data-cleaning-516713.subscriptions.subscriptions`  
+  )
+
+  SELECT 
+    * EXCEPT (row_num) 
+  FROM 
+    ranked
+  WHERE
+    row_num = 1;
+
+
+  -- Cohrerance - do related columns make sense together? Each column can look fine on its own and still contradict its related column.
+
+SELECT
+  CASE WHEN LOWER(status) LIKE     '%active%' AND end_date IS NOT NULL THEN 'active_with_end_date'
+       WHEN LOWER(status) LIKE     '%cancel%' AND end_date IS NULL     THEN 'cancelled_with_end_date'
+       WHEN LOWER(plan)   NOT LIKE '%free%'   AND monthly_price = 0    THEN 'paid_plan_zero_price'
+       ELSE 'Ok'
+  END AS quality_flag
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`;
+
+
+-- Contextual relevance - does this row belong in my analysis. Clean data can still be wrong data based on the question. 
+
+SELECT
+  *
+FROM
+  `sql-data-cleaning-516713.subscriptions.subscriptions`
+WHERE
+  COALESCE(customer_email,"") NOT LIKE 'test%';
+
+
+-- FINAL CLEANING PIPELINE
+
+CREATE OR REPLACE TABLE `sql-data-cleaning-516713.subscriptions.subscriptions_clean` AS
+
+WITH completeness AS (
+  SELECT
+    * EXCEPT (payment_method),
+    CASE
+      WHEN payment_method IS NULL OR payment_method IN ('NULL', 'N/A') THEN 'unknown'
+      ELSE payment_method
+    END AS payment_method
+  FROM `sql-data-cleaning-516713.subscriptions.subscriptions`
+),
+
+consistency AS (
+  SELECT
+    subscription_id,
+    customer_id,
+    LOWER(TRIM(customer_email)) AS customer_email,
+    CASE
+      WHEN UPPER(TRIM(country)) IN ('UK', 'U.K.', 'UNITED KINGDOM') THEN 'United Kingdom'
+      WHEN UPPER(TRIM(country)) IN ('IE', 'IRELAND') THEN 'Ireland'
+      WHEN UPPER(TRIM(country)) IN ('DE', 'GERMANY') THEN 'Germany'
+      WHEN UPPER(TRIM(country)) IN ('IT', 'ITALY') THEN 'Italy'
+      ELSE INITCAP(TRIM(country))
+    END AS country,
+    INITCAP(TRIM(plan)) AS plan,
+    monthly_price,
+    REPLACE(LOWER(TRIM(status)), 'canceled', 'cancelled') AS status,
+    COALESCE(
+      SAFE.PARSE_DATE('%Y-%m-%d', start_date),
+      SAFE.PARSE_DATE('%d/%m/%Y', start_date)
+    ) AS start_date,
+    end_date,
+    payment_method,
+    updated_at,
+    internal_notes
+  FROM completeness
+),
+
+correctness AS (
+  SELECT
+    * EXCEPT (customer_email, monthly_price, start_date),
+    CASE WHEN customer_email LIKE '%@%' THEN customer_email END AS customer_email,
+    CASE
+      WHEN monthly_price < 0 THEN ABS(monthly_price)
+      WHEN monthly_price > 100 THEN monthly_price / 100
+      ELSE monthly_price
+    END AS monthly_price,
+    CASE WHEN start_date <= CURRENT_DATE() THEN start_date END AS start_date
+  FROM consistency
+),
+
+ranked AS (
+  SELECT
+    *,
+    ROW_NUMBER() OVER (
+      PARTITION BY subscription_id
+      ORDER BY updated_at DESC
+    ) AS row_num
+  FROM correctness
+),
+
+conformity AS (
+  SELECT * EXCEPT (row_num)
+  FROM ranked
+  WHERE row_num = 1
+),
+
+coherence AS (
+  SELECT
+    *,
+    CASE
+      WHEN end_date < start_date THEN 'ended before it started'
+      WHEN status = 'active' AND end_date IS NOT NULL THEN 'active with an end date'
+      WHEN status = 'cancelled' AND end_date IS NULL THEN 'cancelled without an end date'
+      WHEN plan != 'Free' AND monthly_price = 0 THEN 'paid plan at zero price'
+      ELSE 'ok'
+    END AS quality_flag
+  FROM conformity
+)
+
+-- contextual relevance
+SELECT * EXCEPT (internal_notes)
+FROM coherence
+WHERE COALESCE(customer_email, '') NOT LIKE 'test%';
+
+
+-- PAYOFF
+SELECT
+  COUNT(*) AS active_subscriptions,
+  ROUND(SUM(monthly_price), 2) AS mrr
+FROM `sql-data-cleaning-516713.subscriptions.subscriptions_clean`
+WHERE status = 'active'
+  AND quality_flag = 'ok';
+
+-- The list you send to the billing team to investigate
+SELECT
+  quality_flag,
+  COUNT(*) AS row_count
+FROM `sql-data-cleaning-516713.subscriptions.subscriptions_clean`
+WHERE quality_flag != 'ok'
+GROUP BY quality_flag
+ORDER BY row_count DESC;
+
+
