@@ -8,16 +8,21 @@ In many business environments, raw data is riddled with null values, inconsisten
 The pipeline is structured into six distinct stages of data quality:
 
 **Completeness**: Identifies missing values. Fills gaps in critical fields like payment_method with 'unknown' to avoid losing records during analysis.
+
 **Consistency**: Standardises categorical data.
 - Trims whitespace and standardizes casing (plan, country).
 - Maps varying country aliases (e.g., 'UK', 'U.K.') to a single standard ('United Kingdom').
 - Fixes spelling variations in status (e.g., 'canceled' vs 'cancelled').
+- 
 **Correctness**: Validates numerical values.
 - Ensures monthly_price is positive.
 - Fixes common data entry errors where decimals were omitted (scaling prices > 100).
 - Validates that start_date is not in the future.
+- 
 **Conformity**: Enforces business rules. Uses ROW_NUMBER() and PARTITION BY to deduplicate records, ensuring only the most recent version of a subscription_id is retained.
+  
 **Coherence**: Cross-references related columns to identify logical errors (e.g., an "active" subscription that has an end date, or a "paid" plan with a price of zero).
+
 **Contextual** Relevance: Filters out non-business data, such as internal "test" accounts, to ensure the final report accurately reflects real customers.
 
 # 📊 Key Deliverables
