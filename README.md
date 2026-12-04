@@ -1,4 +1,4 @@
-# Subscription Data Cleaning Pipeline (6 'C' Framework)
+# Data Cleaning Pipeline (6 'C' Framework)
 This repository contains a professional SQL-based data cleaning pipeline developed in BigQuery. The project transforms raw, "messy" subscription data into a validated, analysis-ready dataset using the industry-standard 6 'C' Framework for data quality.
 
 ## 🚀 Project Overview
