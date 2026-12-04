@@ -31,11 +31,14 @@ The pipeline is structured into six distinct stages of data quality:
 
 # 📊 Key Deliverables
 **subscriptions_clean Table**: A final, deduplicated, and formatted table ready for BI tools (Looker, Tableau, etc.).
+
 **Business Payoff Query**: A summary of MRR and Active Subscriptions based only on high-quality ("OK") records.
+
 **Billing Investigation List**: A generated report for the billing team to manually investigate logical contradictions flagged during the "Coherence" stage.
 
 # 💻 Technical Implementation
 **Dialect**: GoogleSQL (BigQuery)
+
 **Key Features**: Common Table Expressions (CTEs), Window Functions (ROW_NUMBER), Regular Expressions, and Conditional Logic (CASE statements).
 
 # 📂 Repository Structure
