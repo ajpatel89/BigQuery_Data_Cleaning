@@ -30,9 +30,10 @@ Dialect: GoogleSQL (BigQuery)
 Key Features: Common Table Expressions (CTEs), Window Functions (ROW_NUMBER), Regular Expressions, and Conditional Logic (CASE statements).
 
 # 📂 Repository Structure
-data_cleaning_pipeline.sql: The full SQL script including the diagnostic queries and the final CREATE OR REPLACE TABLE statement.
+The full SQL script including the diagnostic queries and the final CREATE OR REPLACE TABLE statement.
+<https://console.cloud.google.com/bigquery?ws=!1m7!1m6!12m5!1m3!1ssql-data-cleaning-516713!2seurope-west2!3s62eb1495-e8f4-4351-8ed3-2a747dce33c4!2e1>
 
-#📝 How to Use
+# 📝 How to Use
 Open the SQL script in your BigQuery Studio editor.
 Update the project/dataset IDs (sql-data-cleaning-516713.subscriptions) to match your environment.
 Run the script to generate the subscriptions_clean table and view the final business metrics.
